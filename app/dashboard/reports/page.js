@@ -76,7 +76,10 @@ function getModule(record) {
         return "Compliance";
     }
 
-    if (source === "machinery_records") {
+    if (
+        source === "machinery" ||
+        source === "machinery_records"
+    ) {
         return "Machinery";
     }
 
@@ -402,6 +405,21 @@ function createReportEvents(record) {
             });
         }
 
+        if (events.length === 0) {
+            events.push({
+                id: `${record._source}-${record.id}-unknown`,
+                raw: record,
+                module,
+                moduleLabel: "Machinery",
+                eventType: "Unknown",
+                productName: getProductName(record, module),
+                companyName: getCompany(record, module),
+                startDate: getStartDate(record, module),
+                expiryDate: null,
+                amount: getAmount(record, module),
+            });
+        }
+
         return events;
     }
 
@@ -599,10 +617,12 @@ export default function ReportsPage() {
     ]);
     const noEventMachineryRecords = useMemo(() => {
         if (
-            selectedReport !== "summary" ||
+            !["summary", "Machinery"].includes(selectedReport) ||
             fromDate ||
             toDate ||
-            (moduleFilter !== "All" && moduleFilter !== "Machinery")
+            (selectedReport === "summary" &&
+                moduleFilter !== "All" &&
+                moduleFilter !== "Machinery")
         ) {
             return [];
         }
@@ -698,9 +718,11 @@ export default function ReportsPage() {
                 (r) => r.status === "Expired"
             ).length,
 
-            unknown: filteredRecords.filter(
-                (r) => r.status === "Unknown"
-            ).length,
+            unknown:
+                filteredRecords.filter(
+                    (r) => r.status === "Unknown"
+                ).length +
+                noEventMachineryRecords.length,
         };
     }, [
         filteredRecords,
@@ -740,9 +762,14 @@ export default function ReportsPage() {
                 (r) => r.status === "Expired"
             ).length,
 
-            unknown: moduleRecords.filter(
-                (r) => r.status === "Unknown"
-            ).length,
+            unknown:
+                moduleRecords.filter(
+                    (r) => r.status === "Unknown"
+                ).length +
+                (module === "Machinery" &&
+                    (statusFilter === "All" || statusFilter === "Unknown")
+                    ? noEventMachineryRecords.length
+                    : 0),
         };
     };
     const handlePrint = () => {
