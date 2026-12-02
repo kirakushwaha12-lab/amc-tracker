@@ -9,6 +9,12 @@ const SMTP_SECURE =
 const SMTP_USER = process.env.SMTP_USER || "info@aminint.com";
 const EMAIL_FROM = process.env.EMAIL_FROM || "info@aminint.com";
 
+const APP_URL = process.env.APP_URL;
+
+if (!APP_URL) {
+    throw new Error("APP_URL GitHub Secret is not configured.");
+}
+
 // -------------------- EMAIL CONTENT --------------------
 
 function getReminderLabel(record) {
@@ -25,62 +31,170 @@ function getReminderLabel(record) {
 
 function buildEmailHtml(records, today, isTest, displayDate, escapeHtml) {
     const rows = records
-        .map(
-            (record) => `
-        <tr>
-            <td>${escapeHtml(record.module)}</td>
-            <td>${escapeHtml(record.title)}</td>
-            <td>${escapeHtml(record.company)}</td>
-            <td>${escapeHtml(displayDate(record.expiryDate))}</td>
-            <td>${escapeHtml(getReminderLabel(record))}</td>
-        </tr>
-    `
-        )
+        .map((record) => {
+            const isOverdue = record.daysLeft < 0;
+            const isDueToday = record.daysLeft === 0;
+
+            const reminderColor = isOverdue
+                ? "#b91c1c"
+                : isDueToday
+                    ? "#c2410c"
+                    : "#1d4ed8";
+
+            return `
+                <tr>
+                    <td style="padding:12px 10px;border-bottom:1px solid #e5e7eb;font-size:13px;">
+                        ${escapeHtml(record.module)}
+                    </td>
+                    <td style="padding:12px 10px;border-bottom:1px solid #e5e7eb;font-size:13px;font-weight:600;">
+                        ${escapeHtml(record.title)}
+                    </td>
+                    <td style="padding:12px 10px;border-bottom:1px solid #e5e7eb;font-size:13px;">
+                        ${escapeHtml(record.company)}
+                    </td>
+                    <td style="padding:12px 10px;border-bottom:1px solid #e5e7eb;font-size:13px;white-space:nowrap;">
+                        ${escapeHtml(displayDate(record.expiryDate))}
+                    </td>
+                    <td style="padding:12px 10px;border-bottom:1px solid #e5e7eb;font-size:13px;font-weight:600;color:${reminderColor};">
+                        ${escapeHtml(getReminderLabel(record))}
+                    </td>
+                </tr>
+            `;
+        })
         .join("");
 
-    return `
-        <div style="font-family:Arial,sans-serif;color:#1f2937">
-            <h2>AMIN INTERNATIONAL LIMITED</h2>
-            <h3>Company Records &amp; Expiry Tracker</h3>
+    const testNotice = isTest
+        ? `
+            <div style="margin:0 0 20px;padding:12px 16px;background:#fff7ed;border:1px solid #fed7aa;border-radius:6px;color:#9a3412;font-size:13px;">
+                <strong>TEST EMAIL</strong> — This message was sent for testing purposes.
+                Actual recipient routing is not being tested.
+            </div>
+        `
+        : "";
 
-            ${
-                isTest
-                    ? "<p><strong>TEST EMAIL:</strong> This message is for testing only. Actual recipient routing is not being tested.</p>"
-                    : ""
-            }
-
-            <p>Date: ${escapeHtml(displayDate(today))}</p>
-
-            <p>
-                ${
-                    records.length
-                        ? "The following records require your attention:"
-                        : "This is a test email. No reminders are due today."
-                }
+    const recordsSection = records.length
+        ? `
+            <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#374151;">
+                The following company records require your attention:
             </p>
 
-            ${
-                records.length
-                    ? `
-                <table cellpadding="8" cellspacing="0" border="1"
-                    style="border-collapse:collapse;width:100%">
+            <div style="width:100%;overflow-x:auto;margin-bottom:24px;">
+                <table cellpadding="0" cellspacing="0" border="0"
+                    style="width:100%;border-collapse:collapse;border:1px solid #e5e7eb;">
                     <thead>
-                        <tr>
-                            <th>Module</th>
-                            <th>Record</th>
-                            <th>Company / Vendor / Unit</th>
-                            <th>Expiry / Due Date</th>
-                            <th>Reminder</th>
+                        <tr style="background:#f3f4f6;">
+                            <th align="left" style="padding:12px 10px;font-size:12px;color:#374151;border-bottom:1px solid #d1d5db;">Module</th>
+                            <th align="left" style="padding:12px 10px;font-size:12px;color:#374151;border-bottom:1px solid #d1d5db;">Record</th>
+                            <th align="left" style="padding:12px 10px;font-size:12px;color:#374151;border-bottom:1px solid #d1d5db;">Company / Vendor / Unit</th>
+                            <th align="left" style="padding:12px 10px;font-size:12px;color:#374151;border-bottom:1px solid #d1d5db;">Expiry / Due Date</th>
+                            <th align="left" style="padding:12px 10px;font-size:12px;color:#374151;border-bottom:1px solid #d1d5db;">Reminder</th>
                         </tr>
                     </thead>
-                    <tbody>${rows}</tbody>
+                    <tbody>
+                        ${rows}
+                    </tbody>
                 </table>
-            `
-                    : ""
-            }
+            </div>
+        `
+        : `
+            <div style="padding:18px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;margin-bottom:24px;">
+                <p style="margin:0;font-size:14px;line-height:1.6;color:#374151;">
+                    This is a test email. No expiry or due reminders are included.
+                </p>
+            </div>
+        `;
 
-            <p>Please review the Company Records &amp; Expiry Tracker as needed.</p>
-        </div>
+    return `
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>Company Records &amp; Expiry Tracker</title>
+        </head>
+
+        <body style="margin:0;padding:0;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">
+
+            <div style="display:none;max-height:0;overflow:hidden;opacity:0;">
+                Company expiry and due-date reminders requiring your attention.
+            </div>
+
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0"
+                width="100%" style="background:#f3f4f6;padding:24px 10px;">
+                <tr>
+                    <td align="center">
+
+                        <table role="presentation" cellpadding="0" cellspacing="0" border="0"
+                            width="100%" style="max-width:760px;background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
+
+                            <!-- Header -->
+                            <tr>
+                                <td style="background:#17365d;padding:28px 30px;text-align:center;">
+                                    <h1 style="margin:0;font-size:22px;line-height:1.4;color:#ffffff;letter-spacing:0.5px;">
+                                        AMIN INTERNATIONAL LIMITED
+                                    </h1>
+                                    <p style="margin:8px 0 0;font-size:14px;color:#dbeafe;">
+                                        Company Records &amp; Expiry Tracker
+                                    </p>
+                                </td>
+                            </tr>
+
+                            <!-- Email body -->
+                            <tr>
+                                <td style="padding:28px 30px;">
+
+                                    ${testNotice}
+
+                                    <p style="margin:0 0 20px;font-size:14px;color:#6b7280;">
+                                        Reminder Date:
+                                        <strong style="color:#374151;">
+                                            ${escapeHtml(displayDate(today))}
+                                        </strong>
+                                    </p>
+
+                                    ${recordsSection}
+
+                                    <div style="text-align:center;margin:28px 0 24px;">
+                                        <a href="${APP_URL}"
+                                            target="_blank"
+                                            style="display:inline-block;background:#17365d;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:14px 28px;border-radius:5px;">
+                                            Open AIL Tracker
+                                        </a>
+                                    </div>
+
+                                    <p style="margin:0;font-size:13px;line-height:1.7;color:#4b5563;">
+                                        Please review the records in the tracker and update or renew them as required.
+                                        Reminder emails may continue until the relevant record is updated or renewed.
+                                    </p>
+
+                                </td>
+                            </tr>
+
+                            <!-- Footer -->
+                            <tr>
+                                <td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:20px 30px;text-align:center;">
+                                    <p style="margin:0 0 8px;font-size:12px;color:#6b7280;">
+                                        This is an automated reminder from AIL Company Records &amp; Expiry Tracker.
+                                    </p>
+                                    <p style="margin:0;font-size:12px;color:#9ca3af;">
+                                        Please do not reply directly to this automated email.
+                                    </p>
+                                    <p style="margin:12px 0 0;font-size:12px;">
+                                        <a href="${APP_URL}" style="color:#17365d;text-decoration:none;">
+                                            ${APP_URL}
+                                        </a>
+                                    </p>
+                                </td>
+                            </tr>
+
+                        </table>
+
+                    </td>
+                </tr>
+            </table>
+
+        </body>
+        </html>
     `;
 }
 
@@ -191,7 +305,7 @@ async function sendOneEmail(
     }
 
     const subject = isTest
-        ? `TEST — Expiry Reminder (${today})`
+        ? `TEST - Expiry Reminder (${today})`
         : `Expiry Reminder: ${records.length} record(s) require attention`;
 
     const transporter = nodemailer.createTransport({
@@ -221,6 +335,20 @@ async function sendOneEmail(
                 displayDate,
                 escapeHtml
             ),
+            text: [
+                "AMIN INTERNATIONAL LIMITED",
+                "Company Records & Expiry Tracker",
+                "",
+                `Reminder Date: ${displayDate(today)}`,
+                "",
+                ...records.map(
+                    (record) =>
+                        `${record.module}: ${record.title} | ${displayDate(record.expiryDate)} | ${getReminderLabel(record)}`
+                ),
+                "",
+                "Open AIL Tracker:",
+                APP_URL,
+            ].join("\n"),
         });
     } catch (error) {
         await markEmailFailed(db, admin, claim.logRef, error);

@@ -36,6 +36,7 @@ jobs:
         run: node send-expiry-reminders.js
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          APP_URL: ${{ secrets.APP_URL }}
 
           SMTP_HOST: smtp.gmail.com
           SMTP_PORT: "465"
@@ -43,7 +44,7 @@ jobs:
           SMTP_USER: info@aminint.com
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
 
-          EMAIL_FROM: info@aminint.com
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
 
           EXTRA_EMAILS: ${{ secrets.EXTRA_EMAILS }}
           TEST_MODE: ${{ secrets.TEST_MODE }}
