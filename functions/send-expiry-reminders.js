@@ -71,6 +71,51 @@ async function getReminderSettings() {
 async function main() {
     const today = getTodayInIndia();
     const settings = await getReminderSettings();
+    console.log("\n========== REMINDER SETTINGS CHECK ==========");
+
+    console.log("Regular frequency:", getRegularFrequency(settings));
+
+    console.log(
+        "Module schedules:",
+        JSON.stringify(
+            Object.entries(settings.moduleSchedules || {}).map(
+                ([moduleName, schedules]) => ({
+                    module: moduleName,
+                    schedules: Array.isArray(schedules)
+                        ? schedules.map((schedule) => ({
+                            daysBefore: schedule.daysBefore,
+                            recipientCount: Array.isArray(schedule.recipients)
+                                ? schedule.recipients.length
+                                : 0,
+                        }))
+                        : [],
+                })
+            ),
+            null,
+            2
+        )
+    );
+
+    console.log(
+        "Module settings:",
+        JSON.stringify(
+            Object.entries(settings.moduleSettings || {}).map(
+                ([moduleName, config]) => ({
+                    module: moduleName,
+                    enabled: config.enabled,
+                    overdueEnabled: config.overdueEnabled,
+                    overdueRecipientCount: Array.isArray(
+                        config.overdueRecipients
+                    )
+                        ? config.overdueRecipients.length
+                        : 0,
+                })
+            ),
+            null,
+        )
+    );
+
+    console.log("========== END SETTINGS CHECK ==========\n");
 
     const emailTime = getEmailTime(settings);
     const regularFrequencyDays = getRegularFrequency(settings);
