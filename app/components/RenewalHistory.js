@@ -83,7 +83,19 @@ export default function RenewalHistory({
     }
 
     function getRecordName(record) {
-        const data = record.previousData || {};
+        const data = {
+            ...(record.previousData || {}),
+            ...(record.renewalData || {}),
+        };
+
+        const machineName = data.machineName;
+        const machineNo = data.machineNo;
+
+        if (machineName) {
+            return machineNo
+                ? `${machineName} (${machineNo})`
+                : machineName;
+        }
 
         return (
             data.productName ||
@@ -91,33 +103,126 @@ export default function RenewalHistory({
             data.vehicleNumber ||
             data.productId ||
             data.policyNo ||
+            data.certificateNo ||
+            data.examinationType ||
+            data.softwareName ||
             data.name ||
             "Record"
         );
     }
 
-    function getOldExpiry(record) {
-        const data = record.previousData || {};
-
+    function getRenewedBy(record) {
         return (
-            data.endDate ||
-            data.expiryDate ||
-            data.renewalDate ||
-            data.nextServiceDueDate ||
-            null
+            record.renewedBy?.displayName ||
+            record.renewedBy?.email ||
+            "-"
         );
     }
 
-    function getNewExpiry(record) {
-        const data = record.renewalData || {};
+    function formatValue(value, fieldName = "") {
+        if (value === null || value === undefined || value === "") {
+            return "-";
+        }
 
-        return (
-            data.endDate ||
-            data.expiryDate ||
-            data.renewalDate ||
-            data.nextServiceDueDate ||
-            null
-        );
+        if (
+            typeof value?.toDate === "function" ||
+            value instanceof Date
+        ) {
+            return formatDate(value);
+        }
+
+        const dateField =
+            /date|expiry|expire|validtill|duedate|renewaldate/i.test(
+                fieldName
+            );
+
+        if (dateField && typeof value === "string") {
+            const date = new Date(value);
+
+            if (!Number.isNaN(date.getTime())) {
+                return formatDate(value);
+            }
+        }
+
+        if (/document|file|attachment/i.test(fieldName)) {
+            return value ? "Document attached" : "-";
+        }
+
+        if (Array.isArray(value)) {
+            return value.length ? value.join(", ") : "-";
+        }
+
+        if (typeof value === "object") {
+            return JSON.stringify(value);
+        }
+
+        return String(value);
+    }
+
+    function normalizeValue(value) {
+        if (value === null || value === undefined || value === "") {
+            return "";
+        }
+
+        if (typeof value?.toDate === "function") {
+            return value.toDate().toISOString();
+        }
+
+        if (value instanceof Date) {
+            return value.toISOString();
+        }
+
+        if (typeof value === "object") {
+            return JSON.stringify(value);
+        }
+
+        return String(value).trim();
+    }
+
+    function getChangedFields(record) {
+        const previous = record.previousData || {};
+        const renewed = record.renewalData || {};
+
+        const excludedFields = new Set([
+            "createdAt",
+            "updatedAt",
+            "documentData",
+        ]);
+
+        const allFields = new Set([
+            ...Object.keys(previous),
+            ...Object.keys(renewed),
+        ]);
+
+        return [...allFields]
+            .filter((field) => {
+                if (excludedFields.has(field)) return false;
+
+                if (
+                    field === "id" ||
+                    field === "recordId" ||
+                    field === "uid"
+                ) {
+                    return false;
+                }
+
+                return (
+                    normalizeValue(previous[field]) !==
+                    normalizeValue(renewed[field])
+                );
+            })
+            .map((field) => ({
+                field,
+                previousValue: previous[field],
+                renewedValue: renewed[field],
+            }));
+    }
+
+    function formatFieldName(field) {
+        return field
+            .replace(/([A-Z])/g, " $1")
+            .replace(/^./, (letter) => letter.toUpperCase())
+            .trim();
     }
 
     async function openPreviousDocument(dataUrl) {
@@ -345,7 +450,7 @@ export default function RenewalHistory({
                                         width: "100%",
                                         borderCollapse: "collapse",
                                         fontSize: "13px",
-                                        minWidth: "850px",
+                                        minWidth: "750px",
                                     }}
                                 >
                                     <thead>
@@ -358,9 +463,7 @@ export default function RenewalHistory({
                                             {[
                                                 "S. No.",
                                                 "Record",
-                                                "Previous Expiry",
-                                                "New Expiry",
-                                                "Previous Document",
+                                                "Changes (Previous → Renewed)",
                                                 "Renewed On",
                                                 "Renewed By",
                                             ].map((heading) => (
@@ -381,19 +484,15 @@ export default function RenewalHistory({
 
                                     <tbody>
                                         {historyRecords.map((record, index) => {
-                                            const previousDocument =
-                                                record.previousData?.documentData;
+                                            const changedFields = getChangedFields(record);
 
                                             return (
                                                 <tr
                                                     key={record.id}
                                                     style={{
                                                         background:
-                                                            index % 2 === 0
-                                                                ? "#fff"
-                                                                : "#f8fafc",
-                                                        borderBottom:
-                                                            "1px solid #e2e8f0",
+                                                            index % 2 === 0 ? "#fff" : "#f8fafc",
+                                                        borderBottom: "1px solid #e2e8f0",
                                                     }}
                                                 >
                                                     <td style={cellStyle}>
@@ -410,46 +509,75 @@ export default function RenewalHistory({
                                                         {getRecordName(record)}
                                                     </td>
 
-                                                    <td style={cellStyle}>
-                                                        {formatDate(getOldExpiry(record))}
-                                                    </td>
-
                                                     <td
                                                         style={{
                                                             ...cellStyle,
-                                                            color: "#15803d",
-                                                            fontWeight: 600,
+                                                            minWidth: "280px",
+                                                            whiteSpace: "normal",
                                                         }}
                                                     >
-                                                        {formatDate(getNewExpiry(record))}
-                                                    </td>
-
-                                                    <td style={cellStyle}>
-                                                        {previousDocument ? (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() =>
-                                                                    openPreviousDocument(
-                                                                        previousDocument
-                                                                    )
-                                                                }
+                                                        {changedFields.length > 0 ? (
+                                                            <div
                                                                 style={{
-                                                                    background: "#0b4da2",
-                                                                    color: "#fff",
-                                                                    border: "none",
-                                                                    padding: "7px 11px",
-                                                                    borderRadius: "6px",
-                                                                    cursor: "pointer",
-                                                                    fontSize: "12px",
-                                                                    fontWeight: 600,
-                                                                    whiteSpace: "nowrap",
+                                                                    display: "flex",
+                                                                    flexDirection: "column",
+                                                                    gap: "8px",
                                                                 }}
                                                             >
-                                                                View Document
-                                                            </button>
+                                                                {changedFields.map(
+                                                                    ({
+                                                                        field,
+                                                                        previousValue,
+                                                                        renewedValue,
+                                                                    }) => (
+                                                                        <div
+                                                                            key={field}
+                                                                            style={{
+                                                                                display: "flex",
+                                                                                flexDirection: "column",
+                                                                                gap: "3px",
+                                                                            }}
+                                                                        >
+                                                                            <span
+                                                                                style={{
+                                                                                    fontWeight: 600,
+                                                                                    color: "#334155",
+                                                                                }}
+                                                                            >
+                                                                                {formatFieldName(field)}
+                                                                            </span>
+
+                                                                            <span
+                                                                                style={{
+                                                                                    fontSize: "12px",
+                                                                                    color: "#64748b",
+                                                                                    overflowWrap: "anywhere",
+                                                                                }}
+                                                                            >
+                                                                                {formatValue(
+                                                                                    previousValue,
+                                                                                    field
+                                                                                )}
+                                                                                {" → "}
+                                                                                <span
+                                                                                    style={{
+                                                                                        color: "#15803d",
+                                                                                        fontWeight: 600,
+                                                                                    }}
+                                                                                >
+                                                                                    {formatValue(
+                                                                                        renewedValue,
+                                                                                        field
+                                                                                    )}
+                                                                                </span>
+                                                                            </span>
+                                                                        </div>
+                                                                    )
+                                                                )}
+                                                            </div>
                                                         ) : (
                                                             <span style={{ color: "#94a3b8" }}>
-                                                                -
+                                                                No field changes
                                                             </span>
                                                         )}
                                                     </td>
