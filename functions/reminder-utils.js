@@ -1,6 +1,6 @@
 const TIME_ZONE = "Asia/Kolkata";
 const DEFAULT_EMAIL_TIME = "09:30";
-const EMAIL_SEND_WINDOW_MINUTES = 60;
+const EMAIL_SEND_WINDOW_MINUTES = 180;
 
 // -------------------- DATE HELPERS --------------------
 
