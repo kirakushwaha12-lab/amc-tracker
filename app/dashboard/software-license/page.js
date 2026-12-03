@@ -1243,6 +1243,26 @@ export default function SoftwareLicensePage() {
 
                                             <td className="whitespace-nowrap px-4 py-4">
                                                 <div className="flex items-center gap-2">
+                                                    {canEditRecords && (
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openEditForm(record)}
+                                                                className="rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                                                            >
+                                                                Edit
+                                                            </button>
+
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openRenewForm(record)}
+                                                                className="rounded-lg px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                                                                style={{ backgroundColor: BLUE }}
+                                                            >
+                                                                Renew
+                                                            </button>
+                                                        </>
+                                                    )}
                                                     {record.documentData && (
                                                         <button
                                                             type="button"
@@ -1254,34 +1274,11 @@ export default function SoftwareLicensePage() {
                                                             View Doc
                                                         </button>
                                                     )}
-
-                                                    {canEditRecords && (
-                                                        <>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => openRenewForm(record)}
-                                                                className="rounded-lg border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
-                                                            >
-                                                                Renew
-                                                            </button>
-
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => openEditForm(record)}
-                                                                className="rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
-                                                            >
-                                                                Edit
-                                                            </button>
-                                                        </>
-                                                    )}
-
                                                     {isSuperAdmin && (
                                                         <button
                                                             type="button"
                                                             disabled={deletingId === record.id}
-                                                            onClick={() =>
-                                                                handleDelete(record)
-                                                            }
+                                                            onClick={() => handleDelete(record)}
                                                             className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                                                         >
                                                             {deletingId === record.id
