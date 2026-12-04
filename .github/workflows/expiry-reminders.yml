@@ -2,7 +2,8 @@ name: Daily Expiry Email Reminders
 
 on:
   schedule:
-      - cron: "7,22,37,52 * * * *"
+    - cron: "30,45 4 * * *"
+    - cron: "0,15 5 * * *"
   workflow_dispatch:
 
 permissions:
