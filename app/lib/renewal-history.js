@@ -15,13 +15,12 @@ const HISTORY_COLLECTION = "renewal_history";
 
 const DOCUMENT_FIELDS = [
     "documentData",
-    "documentName",
     "documentSize",
     "documentType",
 ];
 
 /**
- * Save the previous record and update the same record.
+ * Renew the same record and update its latest renewal history entry.
  * Call only for an actual renewal, never for an ordinary edit.
  */
 export async function renewRecord({
@@ -40,49 +39,59 @@ export async function renewRecord({
     }
 
     const recordRef = doc(db, collectionName, recordId);
-    const historyRef = doc(collection(db, HISTORY_COLLECTION));
 
-    // Keep document metadata, but do not duplicate Base64 file data
-    // in the history entry. The old file remains in previousData.
+    const historyRef = doc(
+        db,
+        HISTORY_COLLECTION,
+        `${collectionName}_${recordId}`
+    );
+
     const historyRenewalData = { ...renewalData };
 
     DOCUMENT_FIELDS.forEach((field) => {
         delete historyRenewalData[field];
     });
 
-    await runTransaction(db, async (transaction) => {
-        const recordSnapshot = await transaction.get(recordRef);
+    if (typeof historyRenewalData.documentName !== "string") {
+        historyRenewalData.documentName = "";
+    }
 
-        if (!recordSnapshot.exists()) {
-            throw new Error("Original record no longer exists.");
+    const historyId = await runTransaction(
+        db,
+        async (transaction) => {
+            const recordSnapshot = await transaction.get(recordRef);
+
+            if (!recordSnapshot.exists()) {
+                throw new Error("Original record no longer exists.");
+            }
+
+            const previousData = recordSnapshot.data();
+
+            transaction.set(historyRef, {
+                moduleName,
+                collectionName,
+                recordId,
+                previousData,
+                renewalData: historyRenewalData,
+                renewedAt: serverTimestamp(),
+                renewedBy: {
+                    uid: actor.uid || "",
+                    email: actor.email || "",
+                    displayName: actor.displayName || "",
+                },
+                createdAt: serverTimestamp(),
+            });
+
+            transaction.update(recordRef, {
+                ...renewalData,
+                updatedAt: serverTimestamp(),
+            });
+
+            return historyRef.id;
         }
+    );
 
-        const previousData = recordSnapshot.data();
-
-        transaction.set(historyRef, {
-            moduleName,
-            collectionName,
-            recordId,
-            previousData,
-            renewalData: historyRenewalData,
-            renewedAt: serverTimestamp(),
-            renewedBy: {
-                uid: actor.uid || "",
-                email: actor.email || "",
-                displayName: actor.displayName || "",
-            },
-            createdAt: serverTimestamp(),
-        });
-
-        // Update the original record, not a duplicate.
-        // Full renewalData is used here, including document fields.
-        transaction.update(recordRef, {
-            ...renewalData,
-            updatedAt: serverTimestamp(),
-        });
-    });
-
-    return historyRef.id;
+    return historyId;
 }
 
 /**

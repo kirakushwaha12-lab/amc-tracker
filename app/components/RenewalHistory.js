@@ -4,10 +4,7 @@
 import { useEffect, useState } from "react";
 import { getModuleRenewalHistory } from "../lib/renewal-history";
 
-export default function RenewalHistory({
-    moduleName,
-    onClose,
-}) {
+export default function RenewalHistory({ moduleName, onClose }) {
     const [historyRecords, setHistoryRecords] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -29,9 +26,7 @@ export default function RenewalHistory({
                 console.error("Renewal history error:", err);
 
                 if (!cancelled) {
-                    setError(
-                        err.message || "Unable to load renewal history."
-                    );
+                    setError(err.message || "Unable to load renewal history.");
                 }
             } finally {
                 if (!cancelled) {
@@ -88,13 +83,10 @@ export default function RenewalHistory({
             ...(record.renewalData || {}),
         };
 
-        const machineName = data.machineName;
-        const machineNo = data.machineNo;
-
-        if (machineName) {
-            return machineNo
-                ? `${machineName} (${machineNo})`
-                : machineName;
+        if (data.machineName) {
+            return data.machineNo
+                ? `${data.machineName} (${data.machineNo})`
+                : data.machineName;
         }
 
         return (
@@ -111,17 +103,14 @@ export default function RenewalHistory({
         );
     }
 
-    function getRenewedBy(record) {
-        return (
-            record.renewedBy?.displayName ||
-            record.renewedBy?.email ||
-            "-"
-        );
-    }
-
     function formatValue(value, fieldName = "") {
         if (value === null || value === undefined || value === "") {
             return "-";
+        }
+
+        // Show actual document filename, not "Document attached".
+        if (fieldName === "documentName") {
+            return String(value);
         }
 
         if (
@@ -187,6 +176,8 @@ export default function RenewalHistory({
             "createdAt",
             "updatedAt",
             "documentData",
+            "documentSize",
+            "documentType",
         ]);
 
         const allFields = new Set([
@@ -206,6 +197,15 @@ export default function RenewalHistory({
                     return false;
                 }
 
+                // Always show the previous document's filename
+                // when an old document exists.
+                if (
+                    field === "documentName" &&
+                    previous.documentData
+                ) {
+                    return true;
+                }
+
                 return (
                     normalizeValue(previous[field]) !==
                     normalizeValue(renewed[field])
@@ -219,6 +219,10 @@ export default function RenewalHistory({
     }
 
     function formatFieldName(field) {
+        if (field === "documentName") {
+            return "Document";
+        }
+
         return field
             .replace(/([A-Z])/g, " $1")
             .replace(/^./, (letter) => letter.toUpperCase())
@@ -252,7 +256,19 @@ export default function RenewalHistory({
             alert("Previous document could not be opened.");
         }
     }
+    // Show only the latest renewal history row for each record.
+    // Older history documents remain in Firestore for safety.
+    const visibleHistoryRecords = [];
+    const seenRecords = new Set();
 
+    historyRecords.forEach((record) => {
+        const uniqueKey = `${record.collectionName || ""}_${record.recordId || record.id}`;
+
+        if (!seenRecords.has(uniqueKey)) {
+            seenRecords.add(uniqueKey);
+            visibleHistoryRecords.push(record);
+        }
+    });
     return (
         <div
             onClick={onClose}
@@ -362,7 +378,7 @@ export default function RenewalHistory({
                         >
                             {error}
                         </div>
-                    ) : historyRecords.length === 0 ? (
+                    ) : visibleHistoryRecords.length === 0 ? (
                         <div
                             style={{
                                 textAlign: "center",
@@ -434,7 +450,7 @@ export default function RenewalHistory({
                                         fontWeight: 700,
                                     }}
                                 >
-                                    Total: {historyRecords.length}
+                                    Total: {visibleHistoryRecords.length}
                                 </span>
                             </div>
 
@@ -483,16 +499,20 @@ export default function RenewalHistory({
                                     </thead>
 
                                     <tbody>
-                                        {historyRecords.map((record, index) => {
-                                            const changedFields = getChangedFields(record);
+                                        {visibleHistoryRecords.map((record, index) => {
+                                            const changedFields =
+                                                getChangedFields(record);
 
                                             return (
                                                 <tr
                                                     key={record.id}
                                                     style={{
                                                         background:
-                                                            index % 2 === 0 ? "#fff" : "#f8fafc",
-                                                        borderBottom: "1px solid #e2e8f0",
+                                                            index % 2 === 0
+                                                                ? "#fff"
+                                                                : "#f8fafc",
+                                                        borderBottom:
+                                                            "1px solid #e2e8f0",
                                                     }}
                                                 >
                                                     <td style={cellStyle}>
@@ -520,7 +540,8 @@ export default function RenewalHistory({
                                                             <div
                                                                 style={{
                                                                     display: "flex",
-                                                                    flexDirection: "column",
+                                                                    flexDirection:
+                                                                        "column",
                                                                     gap: "8px",
                                                                 }}
                                                             >
@@ -533,8 +554,10 @@ export default function RenewalHistory({
                                                                         <div
                                                                             key={field}
                                                                             style={{
-                                                                                display: "flex",
-                                                                                flexDirection: "column",
+                                                                                display:
+                                                                                    "flex",
+                                                                                flexDirection:
+                                                                                    "column",
                                                                                 gap: "3px",
                                                                             }}
                                                                         >
@@ -544,46 +567,128 @@ export default function RenewalHistory({
                                                                                     color: "#334155",
                                                                                 }}
                                                                             >
-                                                                                {formatFieldName(field)}
-                                                                            </span>
-
-                                                                            <span
-                                                                                style={{
-                                                                                    fontSize: "12px",
-                                                                                    color: "#64748b",
-                                                                                    overflowWrap: "anywhere",
-                                                                                }}
-                                                                            >
-                                                                                {formatValue(
-                                                                                    previousValue,
+                                                                                {formatFieldName(
                                                                                     field
                                                                                 )}
-                                                                                {" → "}
+                                                                            </span>
+
+                                                                            {field ===
+                                                                                "documentName" ? (
+                                                                                <div
+                                                                                    style={{
+                                                                                        display:
+                                                                                            "flex",
+                                                                                        flexDirection:
+                                                                                            "column",
+                                                                                        alignItems:
+                                                                                            "flex-start",
+                                                                                        gap: "6px",
+                                                                                    }}
+                                                                                >
+                                                                                    <span
+                                                                                        style={{
+                                                                                            fontSize: "12px",
+                                                                                            color: "#64748b",
+                                                                                            overflowWrap:
+                                                                                                "anywhere",
+                                                                                        }}
+                                                                                    >
+                                                                                        {formatValue(
+                                                                                            previousValue,
+                                                                                            field
+                                                                                        )}
+                                                                                        {" → "}
+                                                                                        <span
+                                                                                            style={{
+                                                                                                color: "#15803d",
+                                                                                                fontWeight: 600,
+                                                                                            }}
+                                                                                        >
+                                                                                            {formatValue(
+                                                                                                renewedValue,
+                                                                                                field
+                                                                                            )}
+                                                                                        </span>
+                                                                                    </span>
+
+                                                                                    {record
+                                                                                        .previousData
+                                                                                        ?.documentData && (
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={() =>
+                                                                                                    openPreviousDocument(
+                                                                                                        record
+                                                                                                            .previousData
+                                                                                                            .documentData
+                                                                                                    )
+                                                                                                }
+                                                                                                style={{
+                                                                                                    border: "1px solid #bfdbfe",
+                                                                                                    background:
+                                                                                                        "#eff6ff",
+                                                                                                    color: "#1d4ed8",
+                                                                                                    borderRadius:
+                                                                                                        "6px",
+                                                                                                    padding:
+                                                                                                        "5px 9px",
+                                                                                                    fontSize:
+                                                                                                        "12px",
+                                                                                                    fontWeight:
+                                                                                                        600,
+                                                                                                    cursor: "pointer",
+                                                                                                }}
+                                                                                            >
+                                                                                                View Previous
+                                                                                            </button>
+                                                                                        )}
+                                                                                </div>
+                                                                            ) : (
                                                                                 <span
                                                                                     style={{
-                                                                                        color: "#15803d",
-                                                                                        fontWeight: 600,
+                                                                                        fontSize: "12px",
+                                                                                        color: "#64748b",
+                                                                                        overflowWrap:
+                                                                                            "anywhere",
                                                                                     }}
                                                                                 >
                                                                                     {formatValue(
-                                                                                        renewedValue,
+                                                                                        previousValue,
                                                                                         field
                                                                                     )}
+                                                                                    {" → "}
+                                                                                    <span
+                                                                                        style={{
+                                                                                            color: "#15803d",
+                                                                                            fontWeight: 600,
+                                                                                        }}
+                                                                                    >
+                                                                                        {formatValue(
+                                                                                            renewedValue,
+                                                                                            field
+                                                                                        )}
+                                                                                    </span>
                                                                                 </span>
-                                                                            </span>
+                                                                            )}
                                                                         </div>
                                                                     )
                                                                 )}
                                                             </div>
                                                         ) : (
-                                                            <span style={{ color: "#94a3b8" }}>
+                                                            <span
+                                                                style={{
+                                                                    color: "#94a3b8",
+                                                                }}
+                                                            >
                                                                 No field changes
                                                             </span>
                                                         )}
                                                     </td>
 
                                                     <td style={cellStyle}>
-                                                        {formatDate(record.renewedAt)}
+                                                        {formatDate(
+                                                            record.renewedAt
+                                                        )}
                                                     </td>
 
                                                     <td style={cellStyle}>
